@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartelera y estantería</title>
+<style>
+  :root {
+    --fondo: #eef2f5;
+    --tinta: #14213d;
+    --suave: #5b6779;
+    --panel: #ffffff;
+    --linea: #d3dae2;
+    --pelicula: #c77d12;
+    --libro: #1f7a74;
+    --error: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--fondo); color: var(--tinta);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header { padding: 28px 24px 8px; max-width: 1100px; margin: 0 auto; }
+  h1 { font: 700 2rem Georgia, "Times New Roman", serif; margin: 0; }
+  header p { margin: 4px 0 0; color: var(--suave); }
+  main {
+    max-width: 1100px; margin: 0 auto; padding: 16px 24px 48px;
+    display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start;
+  }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; padding: 20px; }
+  h2 { font: 700 1.15rem Georgia, serif; margin: 0 0 14px; }
+  label { display: block; font-size: .9rem; margin: 12px 0 4px; }
+  input[type=text], input[type=number], select {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--linea);
+    border-radius: 6px; font: inherit; background: #fff; color: inherit;
+  }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid #7aa7e6; outline-offset: 1px; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+  .check input { width: 18px; height: 18px; }
+  .acciones { display: flex; gap: 8px; margin-top: 18px; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 14px;
+    border: 1px solid var(--tinta); background: var(--tinta); color: #fff;
+  }
+  button.claro { background: #fff; color: var(--tinta); }
+  button.peligro { background: #fff; color: var(--error); border-color: var(--error); }
+  button.chico { padding: 4px 10px; font-size: .85rem; }
+  #mensaje { color: var(--error); min-height: 1.4em; margin: 10px 0 0; font-size: .9rem; }
+  .filtros { display: flex; gap: 8px; margin-bottom: 14px; }
+  .filtros button { background: #fff; color: var(--tinta); }
+  .filtros button[aria-pressed=true] { background: var(--tinta); color: #fff; }
+  .tabla { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--linea); vertical-align: middle; }
+  th { font-size: .85rem; color: var(--suave); font-weight: 600; }
+  .tipo { font-weight: 600; font-size: .85rem; }
+  .tipo.pelicula { color: var(--pelicula); }
+  .tipo.libro { color: var(--libro); }
+  td.btns { white-space: nowrap; display: flex; gap: 6px; }
+  #vacio { color: var(--suave); padding: 24px 0 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cartelera y estantería</h1>
+  <p>Registra las películas que quieres ver y los libros que quieres leer.</p>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="titulo-form">
+    <h2 id="titulo-form">Agregar registro</h2>
+    <form id="form">
+      <label for="tipo">Tipo</label>
+      <select id="tipo">
+        <option value="pelicula">Película</option>
+        <option value="libro">Libro</option>
+      </select>
+      <label for="titulo">Título</label>
+      <input type="text" id="titulo" required maxlength="120">
+      <label for="autor" id="etq-autor">Director</label>
+      <input type="text" id="autor" required maxlength="80">
+      <label for="anio">Año</label>
+      <input type="number" id="anio" required min="1800" max="2100">
+      <label for="genero">Género</label>
+      <input type="text" id="genero" maxlength="40">
+      <label class="check"><input type="checkbox" id="visto"> <span id="etq-visto">Ya la vi</span></label>
+      <div class="acciones">
+        <button type="submit" id="guardar">Guardar registro</button>
+        <button type="button" class="claro" id="cancelar" hidden>Cancelar</button>
+      </div>
+      <p id="mensaje" role="alert"></p>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="titulo-lista">
+    <h2 id="titulo-lista">Mi colección</h2>
+    <div class="filtros" id="filtros">
+      <button type="button" data-tipo="" aria-pressed="true">Todo</button>
+      <button type="button" data-tipo="pelicula" aria-pressed="false">Películas</button>
+      <button type="button" data-tipo="libro" aria-pressed="false">Libros</button>
+    </div>
+    <div class="tabla">
+      <table>
+        <thead>
+          <tr><th>Tipo</th><th>Título</th><th>Autor o director</th><th>Año</th><th>Género</th><th>Estado</th><th></th></tr>
+        </thead>
+        <tbody id="cuerpo"></tbody>
+      </table>
+    </div>
+    <p id="vacio" hidden>Aún no hay registros. Agrega el primero con el formulario.</p>
+  </section>
+</main>
+
+<script>
+  const API = "/api/items";
+  const $ = (s) => document.querySelector(s);
+  let filtro = "";
+  let editandoId = null;
+
+  function textosSegunTipo() {
+    const esPeli = $("#tipo").value === "pelicula";
+    $("#etq-autor").textContent = esPeli ? "Director" : "Autor";
+    $("#etq-visto").textContent = esPeli ? "Ya la vi" : "Ya lo leí";
+  }
+
+  function limpiarFormulario() {
+    $("#form").reset();
+    editandoId = null;
+    $("#titulo-form").textContent = "Agregar registro";
+    $("#guardar").textContent = "Guardar registro";
+    $("#cancelar").hidden = true;
+    $("#mensaje").textContent = "";
+    textosSegunTipo();
+  }
+
+  function celda(texto) {
+    const td = document.createElement("td");
+    td.textContent = texto;
+    return td;
+  }
+
+  function boton(texto, clase, accion) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = texto;
+    b.className = "chico " + clase;
+    b.addEventListener("click", accion);
+    return b;
+  }
+
+  async function cargar() {
+    const resp = await fetch(API + (filtro ? "?tipo=" + filtro : ""));
+    const datos = await resp.json();
+    const cuerpo = $("#cuerpo");
+    cuerpo.replaceChildren();
+    $("#vacio").hidden = datos.length > 0;
+
+    for (const it of datos) {
+      const tr = document.createElement("tr");
+      const esPeli = it.tipo === "pelicula";
+
+      const tdTipo = celda(esPeli ? "Película" : "Libro");
+      tdTipo.className = "tipo " + it.tipo;
+      tr.append(tdTipo, celda(it.titulo), celda(it.autor), celda(it.anio), celda(it.genero || "-"));
+
+      const tdEstado = document.createElement("td");
+      const etiqueta = it.visto ? (esPeli ? "Vista" : "Leído") : "Pendiente";
+      tdEstado.append(boton(etiqueta, "claro", () => guardar(it.id, { ...it, visto: !it.visto })));
+
+      const tdBtns = document.createElement("td");
+      tdBtns.className = "btns";
+      tdBtns.append(
+        boton("Editar", "claro", () => editar(it)),
+        boton("Eliminar", "peligro", () => eliminar(it))
+      );
+      tr.append(tdEstado, tdBtns);
+      cuerpo.append(tr);
+    }
+  }
+
+  async function guardar(id, datos) {
+    const { id: _omitido, ...cuerpo } = datos;
+    const resp = await fetch(id ? API + "/" + id : API, {
+      method: id ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cuerpo),
+    });
+    if (!resp.ok) {
+      $("#mensaje").textContent = "No se pudo guardar. Revisa que los campos estén completos.";
+      return false;
+    }
+    await cargar();
+    return true;
+  }
+
+  function editar(it) {
+    editandoId = it.id;
+    $("#tipo").value = it.tipo;
+    $("#titulo").value = it.titulo;
+    $("#autor").value = it.autor;
+    $("#anio").value = it.anio;
+    $("#genero").value = it.genero;
+    $("#visto").checked = it.visto;
+    $("#titulo-form").textContent = "Editar registro";
+    $("#guardar").textContent = "Guardar cambios";
+    $("#cancelar").hidden = false;
+    textosSegunTipo();
+    $("#titulo").focus();
+  }
+
+  async function eliminar(it) {
+    if (!confirm("¿Eliminar " + it.titulo + "?")) return;
+    await fetch(API + "/" + it.id, { method: "DELETE" });
+    if (editandoId === it.id) limpiarFormulario();
+    cargar();
+  }
+
+  $("#tipo").addEventListener("change", textosSegunTipo);
+  $("#cancelar").addEventListener("click", limpiarFormulario);
+
+  $("#form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const datos = {
+      tipo: $("#tipo").value,
+      titulo: $("#titulo").value.trim(),
+      autor: $("#autor").value.trim(),
+      anio: Number($("#anio").value),
+      genero: $("#genero").value.trim(),
+      visto: $("#visto").checked,
+    };
+    if (await guardar(editandoId, datos)) limpiarFormulario();
+  });
+
+  $("#filtros").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    filtro = b.dataset.tipo;
+    for (const x of document.querySelectorAll("#filtros button")) {
+      x.setAttribute("aria-pressed", x === b ? "true" : "false");
+    }
+    cargar();
+  });
+
+  textosSegunTipo();
+  cargar();
+</script>
+</body>
+</html>
